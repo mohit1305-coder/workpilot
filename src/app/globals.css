@@ -1,0 +1,52 @@
+@import "tailwindcss";
+
+@layer base {
+  :root {
+    --wp-navy: #0a1024;
+    --wp-navy-soft: #111936;
+    --wp-indigo: #4f46e5;
+    --wp-violet: #7c3aed;
+    --wp-blue: #2563eb;
+    --wp-surface: #ffffff;
+    --wp-muted: #f8fafc;
+    --wp-border: #e2e8f0;
+  }
+
+  html {
+    scroll-behavior: smooth;
+  }
+
+  body {
+    font-family: "Inter", "Plus Jakarta Sans", -apple-system, BlinkMacSystemFont,
+      "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
+    background-color: #ffffff;
+    color: #0f172a;
+    -webkit-font-smoothing: antialiased;
+    -moz-osx-font-smoothing: grayscale;
+  }
+}
+
+@layer utilities {
+  .wp-gradient-bg {
+    background-image: linear-gradient(135deg, #4f46e5 0%, #6d28d9 50%, #2563eb 100%);
+  }
+
+  .wp-gradient-text {
+    background-image: linear-gradient(135deg, #4f46e5 0%, #7c3aed 55%, #2563eb 100%);
+    -webkit-background-clip: text;
+    background-clip: text;
+    color: transparent;
+  }
+
+  .wp-navy-surface {
+    background: radial-gradient(circle at top right, rgba(99, 102, 241, 0.22), transparent 45%),
+      radial-gradient(circle at bottom left, rgba(37, 99, 235, 0.18), transparent 40%),
+      #090e1f;
+  }
+
+  .wp-grid-pattern {
+    background-image: linear-gradient(to right, rgba(148, 163, 184, 0.08) 1px, transparent 1px),
+      linear-gradient(to bottom, rgba(148, 163, 184, 0.08) 1px, transparent 1px);
+    background-size: 36px 36px;
+  }
+}

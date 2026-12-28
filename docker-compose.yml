@@ -1,0 +1,36 @@
+services:
+  postgres:
+    image: pgvector/pgvector:pg17
+    container_name: workpilot-postgres
+    restart: unless-stopped
+    environment:
+      POSTGRES_USER: workpilot
+      POSTGRES_PASSWORD: workpilot_dev_password
+      POSTGRES_DB: workpilot
+    ports:
+      - "5432:5432"
+    volumes:
+      - workpilot_pgdata:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U workpilot -d workpilot"]
+      interval: 5s
+      timeout: 5s
+      retries: 10
+
+  redis:
+    image: redis:7-alpine
+    container_name: workpilot-redis
+    restart: unless-stopped
+    ports:
+      - "6379:6379"
+    volumes:
+      - workpilot_redisdata:/data
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 5s
+      timeout: 5s
+      retries: 10
+
+volumes:
+  workpilot_pgdata:
+  workpilot_redisdata:

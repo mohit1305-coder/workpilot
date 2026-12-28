@@ -1,0 +1,627 @@
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+// ============================================================================
+// ENUMS
+// ============================================================================
+
+enum PlatformRole {
+  USER
+  SUPER_ADMIN
+}
+
+enum OrganizationRole {
+  BUSINESS_OWNER
+  MANAGER
+  EMPLOYEE
+}
+
+enum IndustryType {
+  CLINIC_HEALTHCARE
+  COACHING_EDUCATION
+  REAL_ESTATE
+  SALON_SPA
+  GYM_FITNESS
+  SMB_OTHER
+}
+
+enum LanguageMode {
+  ENGLISH
+  HINDI
+  BILINGUAL_HINDI_ENGLISH
+}
+
+enum PlanCode {
+  FREE
+  STARTER
+  PRO
+  BUSINESS
+}
+
+enum SubscriptionStatus {
+  TRIALING
+  ACTIVE
+  PAST_DUE
+  CANCELLED
+  PAUSED
+}
+
+enum BillingProvider {
+  NONE
+  RAZORPAY
+}
+
+enum AIEmployeeRole {
+  RECEPTIONIST
+  SALES_ASSISTANT
+  CUSTOMER_SUPPORT
+  APPOINTMENT_MANAGER
+  LEAD_GENERATION
+}
+
+enum LeadStage {
+  NEW
+  CONTACTED
+  QUALIFIED
+  INTERESTED
+  CONVERTED
+  LOST
+}
+
+enum ConversationChannel {
+  WEB_CHAT
+  WHATSAPP
+  VOICE
+  TEST_SANDBOX
+}
+
+enum ConversationStatus {
+  OPEN
+  AI_ACTIVE
+  HUMAN_HANDOFF
+  RESOLVED
+}
+
+enum MessageSenderType {
+  CUSTOMER
+  AI
+  HUMAN_AGENT
+  SYSTEM
+}
+
+enum KnowledgeDocumentStatus {
+  PENDING
+  PROCESSING
+  READY
+  FAILED
+}
+
+enum AppointmentStatus {
+  PENDING
+  CONFIRMED
+  RESCHEDULED
+  CANCELLED
+  COMPLETED
+}
+
+enum IntegrationType {
+  WHATSAPP
+  EMAIL
+  CALENDAR
+  VOICE
+  RAZORPAY
+}
+
+enum IntegrationStatus {
+  DISCONNECTED
+  SANDBOX
+  CONNECTED
+  ERROR
+}
+
+enum WorkflowExecutionStatus {
+  QUEUED
+  RUNNING
+  SUCCEEDED
+  FAILED
+  RETRYING
+}
+
+enum UsageMetricType {
+  AI_MESSAGES
+  AI_TOKENS
+  WHATSAPP_MESSAGES
+  VOICE_MINUTES
+  KNOWLEDGE_CHUNKS
+}
+
+enum PaymentStatus {
+  CREATED
+  AUTHORIZED
+  CAPTURED
+  FAILED
+  REFUNDED
+}
+
+enum VerificationTokenType {
+  EMAIL_VERIFY
+  PASSWORD_RESET
+}
+
+// ============================================================================
+// 1. IDENTITY & AUTHENTICATION
+// ============================================================================
+
+model User {
+  id              String       @id @default(cuid())
+  email           String       @unique
+  name            String
+  phone           String?
+  passwordHash    String?
+  avatarUrl       String?
+  platformRole    PlatformRole @default(USER)
+  emailVerifiedAt DateTime?
+  googleId        String?      @unique
+  isSuspended     Boolean      @default(false)
+  lastLoginAt     DateTime?
+  createdAt       DateTime     @default(now())
+  updatedAt       DateTime     @updatedAt
+
+  memberships        OrganizationMember[]
+  sessions           Session[]
+  verificationTokens VerificationToken[]
+  auditLogs          AuditLog[]
+
+  @@index([email])
+}
+
+model Session {
+  id             String   @id @default(cuid())
+  tokenHash      String   @unique
+  userId         String
+  organizationId String?
+  ipAddress      String?
+  userAgent      String?
+  expiresAt      DateTime
+  createdAt      DateTime @default(now())
+
+  user         User          @relation(fields: [userId], references: [id], onDelete: Cascade)
+  organization Organization? @relation(fields: [organizationId], references: [id], onDelete: SetNull)
+
+  @@index([userId])
+  @@index([expiresAt])
+}
+
+model VerificationToken {
+  id         String                @id @default(cuid())
+  userId     String
+  email      String
+  tokenHash  String                @unique
+  type       VerificationTokenType
+  expiresAt  DateTime
+  consumedAt DateTime?
+  createdAt  DateTime              @default(now())
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([email, type])
+  @@index([expiresAt])
+}
+
+// ============================================================================
+// 2. MULTI-TENANT ORGANIZATIONS & RBAC
+// ============================================================================
+
+model Organization {
+  id                     String       @id @default(cuid())
+  name                   String
+  slug                   String       @unique
+  industry               IndustryType @default(SMB_OTHER)
+  description            String?      @db.Text
+  email                  String
+  phone                  String
+  website                String?
+  address                String?      @db.Text
+  operatingHours         Json
+  services               Json
+  faqs                   Json
+  appointmentDurationMin Int          @default(30)
+  preferredLanguage      LanguageMode @default(BILINGUAL_HINDI_ENGLISH)
+  timezone               String       @default("Asia/Kolkata")
+  onboardingCompletedAt  DateTime?
+  isSuspended            Boolean      @default(false)
+  createdAt              DateTime     @default(now())
+  updatedAt              DateTime     @updatedAt
+
+  members             OrganizationMember[]
+  sessions            Session[]
+  subscription        Subscription?
+  aiEmployees         AIEmployee[]
+  customers           Customer[]
+  leads               Lead[]
+  conversations       Conversation[]
+  messages            Message[]
+  knowledgeDocuments  KnowledgeDocument[]
+  documentChunks      DocumentChunk[]
+  appointments        Appointment[]
+  integrations        Integration[]
+  automationWorkflows AutomationWorkflow[]
+  workflowExecutions  WorkflowExecution[]
+  usageRecords        UsageRecord[]
+  payments            Payment[]
+  auditLogs           AuditLog[]
+
+  @@index([slug])
+  @@index([industry])
+}
+
+model OrganizationMember {
+  id             String           @id @default(cuid())
+  organizationId String
+  userId         String
+  role           OrganizationRole @default(EMPLOYEE)
+  createdAt      DateTime         @default(now())
+  updatedAt      DateTime         @updatedAt
+
+  organization        Organization  @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+  user                User          @relation(fields: [userId], references: [id], onDelete: Cascade)
+  assignedCustomers   Customer[]    @relation("AssignedCustomerMember")
+  assignedConvers     Conversation[] @relation("AssignedConversationMember")
+  assignedAppointments Appointment[] @relation("AssignedAppointmentMember")
+
+  @@unique([organizationId, userId])
+  @@index([userId])
+  @@index([organizationId, role])
+}
+
+// ============================================================================
+// 3. PLANS, SUBSCRIPTIONS & BILLING
+// ============================================================================
+
+model Plan {
+  id                      String   @id @default(cuid())
+  code                    PlanCode @unique
+  name                    String
+  description             String
+  priceInrPaise           Int
+  priceUsdCents           Int
+  maxAiEmployees          Int
+  maxMonthlyConversations Int
+  maxKnowledgeDocs        Int
+  features                Json
+  isActive                Boolean  @default(true)
+  createdAt               DateTime @default(now())
+  updatedAt               DateTime @updatedAt
+
+  subscriptions Subscription[]
+}
+
+model Subscription {
+  id                     String             @id @default(cuid())
+  organizationId         String             @unique
+  planId                 String
+  status                 SubscriptionStatus @default(ACTIVE)
+  provider               BillingProvider    @default(NONE)
+  providerCustomerId     String?
+  providerSubscriptionId String?            @unique
+  currentPeriodStart     DateTime           @default(now())
+  currentPeriodEnd       DateTime
+  cancelAtPeriodEnd      Boolean            @default(false)
+  createdAt              DateTime           @default(now())
+  updatedAt              DateTime           @updatedAt
+
+  organization Organization @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+  plan         Plan         @relation(fields: [planId], references: [id])
+  payments     Payment[]
+
+  @@index([planId])
+  @@index([status])
+}
+
+model Payment {
+  id                String          @id @default(cuid())
+  organizationId    String
+  subscriptionId    String?
+  provider          BillingProvider @default(RAZORPAY)
+  providerOrderId   String?
+  providerPaymentId String?         @unique
+  amountInPaise     Int
+  currency          String          @default("INR")
+  status            PaymentStatus   @default(CREATED)
+  webhookVerified   Boolean         @default(false)
+  metadata          Json?
+  createdAt         DateTime        @default(now())
+  updatedAt         DateTime        @updatedAt
+
+  organization Organization  @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+  subscription Subscription? @relation(fields: [subscriptionId], references: [id], onDelete: SetNull)
+
+  @@index([organizationId, createdAt])
+}
+
+model UsageRecord {
+  id             String          @id @default(cuid())
+  organizationId String
+  periodKey      String
+  metricType     UsageMetricType
+  quantity       Int             @default(0)
+  createdAt      DateTime        @default(now())
+  updatedAt      DateTime        @updatedAt
+
+  organization Organization @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+
+  @@unique([organizationId, periodKey, metricType])
+  @@index([organizationId, periodKey])
+}
+
+// ============================================================================
+// 4. AI EMPLOYEES & KNOWLEDGE BASE (RAG)
+// ============================================================================
+
+model AIEmployee {
+  id                 String         @id @default(cuid())
+  organizationId     String
+  name               String
+  roleType           AIEmployeeRole @default(RECEPTIONIST)
+  avatarUrl          String?
+  personality        String
+  jobDescription     String         @db.Text
+  systemInstructions String         @db.Text
+  language           LanguageMode   @default(BILINGUAL_HINDI_ENGLISH)
+  tone               String         @default("warm_professional")
+  workingHours       Json?
+  capabilities       Json
+  escalationRules    Json
+  maxResponseTokens  Int            @default(500)
+  isActive           Boolean        @default(true)
+  isDefault          Boolean        @default(false)
+  createdAt          DateTime       @default(now())
+  updatedAt          DateTime       @updatedAt
+
+  organization       Organization        @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+  leads              Lead[]
+  conversations      Conversation[]
+  knowledgeDocuments KnowledgeDocument[]
+  appointments       Appointment[]
+
+  @@index([organizationId, isActive])
+}
+
+model KnowledgeDocument {
+  id             String                  @id @default(cuid())
+  organizationId String
+  aiEmployeeId   String?
+  title          String
+  fileName       String
+  mimeType       String
+  fileSizeBytes  Int
+  sourceType     String                  @default("UPLOAD")
+  status         KnowledgeDocumentStatus @default(PENDING)
+  chunkCount     Int                     @default(0)
+  errorMessage   String?
+  createdAt      DateTime                @default(now())
+  updatedAt      DateTime                @updatedAt
+
+  organization Organization    @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+  aiEmployee   AIEmployee?     @relation(fields: [aiEmployeeId], references: [id], onDelete: SetNull)
+  chunks       DocumentChunk[]
+
+  @@index([organizationId, status])
+}
+
+model DocumentChunk {
+  id             String   @id @default(cuid())
+  organizationId String
+  documentId     String
+  chunkIndex     Int
+  content        String   @db.Text
+  embedding      Float[]
+  metadata       Json?
+  createdAt      DateTime @default(now())
+
+  organization Organization      @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+  document     KnowledgeDocument @relation(fields: [documentId], references: [id], onDelete: Cascade)
+
+  @@unique([documentId, chunkIndex])
+  @@index([organizationId, documentId])
+}
+
+// ============================================================================
+// 5. CRM, CONVERSATIONS & APPOINTMENTS
+// ============================================================================
+
+model Customer {
+  id                String    @id @default(cuid())
+  organizationId    String
+  fullName          String
+  phone             String?
+  email             String?
+  leadSource        String    @default("MANUAL")
+  tags              Json      @default("[]")
+  notes             String?   @db.Text
+  assignedMemberId  String?
+  lastInteractionAt DateTime?
+  createdAt         DateTime  @default(now())
+  updatedAt         DateTime  @updatedAt
+
+  organization   Organization        @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+  assignedMember OrganizationMember? @relation("AssignedCustomerMember", fields: [assignedMemberId], references: [id], onDelete: SetNull)
+  leads          Lead[]
+  conversations  Conversation[]
+  appointments   Appointment[]
+
+  @@index([organizationId, phone])
+  @@index([organizationId, email])
+  @@index([organizationId, createdAt])
+}
+
+model Lead {
+  id                   String    @id @default(cuid())
+  organizationId       String
+  customerId           String
+  assignedAIEmployeeId String?
+  stage                LeadStage @default(NEW)
+  score                Int       @default(0)
+  intentSummary        String?   @db.Text
+  source               String    @default("CHAT")
+  createdAt            DateTime  @default(now())
+  updatedAt            DateTime  @updatedAt
+
+  organization       Organization @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+  customer           Customer     @relation(fields: [customerId], references: [id], onDelete: Cascade)
+  assignedAIEmployee AIEmployee?  @relation(fields: [assignedAIEmployeeId], references: [id], onDelete: SetNull)
+
+  @@index([organizationId, stage])
+  @@index([organizationId, customerId])
+}
+
+model Conversation {
+  id               String              @id @default(cuid())
+  organizationId   String
+  customerId       String?
+  aiEmployeeId     String?
+  assignedMemberId String?
+  channel          ConversationChannel @default(WEB_CHAT)
+  status           ConversationStatus  @default(AI_ACTIVE)
+  language         LanguageMode        @default(BILINGUAL_HINDI_ENGLISH)
+  summary          String?             @db.Text
+  handoffReason    String?
+  lastMessageAt    DateTime            @default(now())
+  createdAt        DateTime            @default(now())
+  updatedAt        DateTime            @updatedAt
+
+  organization   Organization        @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+  customer       Customer?           @relation(fields: [customerId], references: [id], onDelete: SetNull)
+  aiEmployee     AIEmployee?         @relation(fields: [aiEmployeeId], references: [id], onDelete: SetNull)
+  assignedMember OrganizationMember? @relation("AssignedConversationMember", fields: [assignedMemberId], references: [id], onDelete: SetNull)
+  messages       Message[]
+
+  @@index([organizationId, status, lastMessageAt])
+  @@index([organizationId, channel])
+}
+
+model Message {
+  id                String            @id @default(cuid())
+  organizationId    String
+  conversationId    String
+  senderType        MessageSenderType
+  content           String            @db.Text
+  citations         Json?
+  tokenUsage        Json?
+  externalMessageId String?
+  createdAt         DateTime          @default(now())
+
+  organization Organization @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+  conversation Conversation @relation(fields: [conversationId], references: [id], onDelete: Cascade)
+
+  @@unique([organizationId, externalMessageId])
+  @@index([organizationId, conversationId, createdAt])
+}
+
+model Appointment {
+  id               String            @id @default(cuid())
+  organizationId   String
+  customerId       String
+  aiEmployeeId     String?
+  assignedMemberId String?
+  serviceName      String
+  startTime        DateTime
+  endTime          DateTime
+  status           AppointmentStatus @default(CONFIRMED)
+  notes            String?           @db.Text
+  reminderSentAt   DateTime?
+  createdAt        DateTime          @default(now())
+  updatedAt        DateTime          @updatedAt
+
+  organization   Organization        @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+  customer       Customer            @relation(fields: [customerId], references: [id], onDelete: Cascade)
+  aiEmployee     AIEmployee?         @relation(fields: [aiEmployeeId], references: [id], onDelete: SetNull)
+  assignedMember OrganizationMember? @relation("AssignedAppointmentMember", fields: [assignedMemberId], references: [id], onDelete: SetNull)
+
+  @@index([organizationId, startTime, endTime])
+  @@index([organizationId, status])
+}
+
+// ============================================================================
+// 6. INTEGRATIONS, AUTOMATIONS & AUDIT LOGS
+// ============================================================================
+
+model Integration {
+  id                String            @id @default(cuid())
+  organizationId    String
+  type              IntegrationType
+  status            IntegrationStatus @default(SANDBOX)
+  displayLabel      String?
+  config            Json              @default("{}")
+  webhookSecretHash String?
+  lastVerifiedAt    DateTime?
+  createdAt         DateTime          @default(now())
+  updatedAt         DateTime          @updatedAt
+
+  organization Organization @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+
+  @@unique([organizationId, type])
+}
+
+model AutomationWorkflow {
+  id             String   @id @default(cuid())
+  organizationId String
+  name           String
+  description    String?
+  triggerType    String
+  conditions     Json     @default("[]")
+  actions        Json     @default("[]")
+  isActive       Boolean  @default(true)
+  createdAt      DateTime @default(now())
+  updatedAt      DateTime @updatedAt
+
+  organization Organization        @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+  executions   WorkflowExecution[]
+
+  @@index([organizationId, triggerType, isActive])
+}
+
+model WorkflowExecution {
+  id             String                  @id @default(cuid())
+  organizationId String
+  workflowId     String
+  status         WorkflowExecutionStatus @default(QUEUED)
+  attempts       Int                     @default(0)
+  payload        Json
+  result         Json?
+  error          String?                 @db.Text
+  nextRetryAt    DateTime?
+  startedAt      DateTime?
+  completedAt    DateTime?
+  createdAt      DateTime                @default(now())
+
+  organization Organization       @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+  workflow     AutomationWorkflow @relation(fields: [workflowId], references: [id], onDelete: Cascade)
+
+  @@index([organizationId, status, createdAt])
+  @@index([status, nextRetryAt])
+}
+
+model AuditLog {
+  id             String   @id @default(cuid())
+  organizationId String?
+  actorUserId    String?
+  action         String
+  resourceType   String
+  resourceId     String?
+  metadata       Json?
+  ipAddress      String?
+  createdAt      DateTime @default(now())
+
+  organization Organization? @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+  actorUser    User?         @relation(fields: [actorUserId], references: [id], onDelete: SetNull)
+
+  @@index([organizationId, createdAt])
+  @@index([actorUserId, createdAt])
+}
